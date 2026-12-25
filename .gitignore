@@ -1,0 +1,9 @@
+# secrets: API keys must never be committed
+.env
+
+# virtual environment: recreate it with pip install -r requirements.txt
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc

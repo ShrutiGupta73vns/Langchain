@@ -1,0 +1,23 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/venv/Scripts/python.exe",
+    "python.languageServer": "Pylance",
+    "python.analysis.autoImportCompletions": true,
+    "python.analysis.indexing": true,
+    "python.analysis.typeCheckingMode": "off",
+    "python.analysis.extraPaths": ["${workspaceFolder}"],
+    "editor.quickSuggestions": {
+        "other": "on",
+        "comments": "off",
+        "strings": "on"
+    },
+    "editor.suggestOnTriggerCharacters": true,
+    "editor.inlineSuggest.enabled": true,
+    "[python]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.suggest.showMethods": true,
+        "editor.suggest.showFunctions": true,
+        "editor.suggest.showClasses": true,
+        "editor.suggest.showModules": true,
+        "editor.suggest.showVariables": true
+    }
+}

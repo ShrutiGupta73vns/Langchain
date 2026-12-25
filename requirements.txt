@@ -1,0 +1,92 @@
+
+# -------------------------
+# LangChain ecosystem
+# -------------------------
+langchain
+langchain-core
+langchain-community
+langchain-classic
+langgraph
+
+# -------------------------
+# LLM Provider Integrations
+# -------------------------
+langchain-openai
+langchain-google-genai
+langchain-anthropic
+langchain-huggingface
+
+# -------------------------
+# Hugging Face / Transformers
+# -------------------------
+transformers
+huggingface-hub
+sentence-transformers
+accelerate
+datasets
+tokenizers
+
+# -------------------------
+# Machine Learning / Data Science
+# -------------------------
+numpy
+pandas
+scikit-learn
+scipy
+
+# -------------------------
+# Deep Learning
+# -------------------------
+torch
+torchvision
+
+# -------------------------
+# Environment / Configuration
+# -------------------------
+python-dotenv
+pydantic
+pydantic-settings
+
+# -------------------------
+# APIs / HTTP
+# -------------------------
+requests
+httpx
+aiohttp
+fastapi
+uvicorn
+
+# -------------------------
+# Document Processing
+# -------------------------
+pypdf
+pymupdf
+python-docx
+beautifulsoup4
+unstructured
+
+# -------------------------
+# Vector Databases
+# -------------------------
+chromadb
+faiss-cpu
+qdrant-client
+
+# -------------------------
+# Tokenization
+# -------------------------
+tiktoken
+
+# -------------------------
+# Utilities
+# -------------------------
+tqdm
+orjson
+tenacity
+
+# -------------------------
+# Development / Testing
+# -------------------------
+jupyter
+ipykernel
+pytest

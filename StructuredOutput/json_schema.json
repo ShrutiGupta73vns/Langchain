@@ -1,0 +1,36 @@
+{
+  "title": "Review",
+  "description": "Structured information extracted from a product review",
+  "type": "object",
+  "properties": {
+    "key_themes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The main topics discussed in the review, as a list"
+    },
+    "summary": {
+      "type": "string",
+      "description": "A brief summary of the review"
+    },
+    "sentiment": {
+      "type": "string",
+      "enum": ["positive", "negative", "mixed"],
+      "description": "The overall sentiment of the review"
+    },
+    "pros": {
+      "type": ["array", "null"],
+      "items": { "type": "string" },
+      "description": "The good points mentioned in the review"
+    },
+    "cons": {
+      "type": ["array", "null"],
+      "items": { "type": "string" },
+      "description": "The bad points mentioned in the review"
+    },
+    "name": {
+      "type": ["string", "null"],
+      "description": "The name of the person who wrote the review"
+    }
+  },
+  "required": ["key_themes", "summary", "sentiment"]
+}
