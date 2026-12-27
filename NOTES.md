@@ -10,6 +10,7 @@ create a model object, then call `.invoke()`. Switching provider = change the im
 | `EmbeddingModels/` | Embedding model | text → list of numbers (vector) |
 | `StructuredOutput/` | Chat model + schema | text → dict or object with fixed keys |
 | `OutputParsers/` | Output parsers | model reply → cleaned / structured data |
+| `Chains/` | Chains | several steps joined with `\|` |
 
 Run any file from the project root with the venv active:
 `python ChatModels\messages.py`
@@ -240,6 +241,181 @@ chain.invoke({'topic': 'black holes'})  # returns a string directly
   `template1 | model | parser | template2 | model | parser`
 - **`PromptTemplate`** is a prompt with blanks like `{topic}`, which you fill in with `invoke({'topic': ...})`.
 - **Small models and instructions:** they follow an instruction better when it comes *after* a long text, not before it.
+
+### JsonOutputParser (`json_output_parser.py`)
+
+Model used: `gemma3:1b` through Ollama (`ollama pull gemma3:1b`).
+TinyLlama was too unreliable here: it often wrote Python code instead of JSON.
+
+```python
+parser = JsonOutputParser()
+parser.get_format_instructions()        # "Return a JSON object."
+
+template = PromptTemplate(
+    template='Give me the name, age and city of a fictional person.\n\n{format_instruction}',
+    input_variables=[],
+    partial_variables={'format_instruction': parser.get_format_instructions()},
+)
+
+chain = template | model | parser
+chain.invoke({})                        # → {'name': ..., 'age': ..., 'city': ...}
+```
+
+- **What it does:** turns the model's text reply into a Python dict.
+- **`partial_variables`** fills a blank once, when the template is created, so `invoke` only needs the normal inputs.
+- **It also handles replies wrapped in ```` ```json ```` fences**, which models often add.
+- **Limitation: no schema.** The model decides the keys. For fixed keys, use `StructuredOutputParser` or `PydanticOutputParser`.
+
+### StructuredOutputParser (`structured_output_parser.py`)
+
+```python
+from langchain_classic.output_parsers import StructuredOutputParser, ResponseSchema
+# LangChain 1.x moved it here; old tutorials use `from langchain.output_parsers import ...`
+
+schema = [
+    ResponseSchema(name='country', description='The country the city is in'),
+    ResponseSchema(name='famous_food', description='One food the city is famous for'),
+]
+parser = StructuredOutputParser.from_response_schemas(schema)
+
+template = PromptTemplate(
+    template='Tell me about the city of {city}.\n\n{format_instruction}',
+    input_variables=['city'],
+    partial_variables={'format_instruction': parser.get_format_instructions()},
+)
+chain = template | model | parser
+chain.invoke({'city': 'Jaipur'})        # → {'country': 'India', 'famous_food': '...'}
+```
+
+- **You choose the keys** with `ResponseSchema(name=..., description=...)`.
+- **The format instructions are generated from the schema:** the parser asks for a ```` ```json ```` block listing each key and its description.
+- **Limitation: no type checking.** Every value is just text, and nothing checks it. `PydanticOutputParser` fixes that.
+- **Mixing blanks:** `input_variables` are filled at `invoke` time; `partial_variables` are filled once, up front.
+
+### PydanticOutputParser (`pydantic_output_parser.py`)
+
+```python
+from langchain_core.output_parsers import PydanticOutputParser
+
+class Movie(BaseModel):
+    title: str = Field(description='The name of the movie')
+    release_year: int = Field(gt=1900, lt=2030, description='The year the movie came out')
+    rating: float = Field(ge=0, le=10, description='Rating out of 10')
+    genres: list[str] = Field(description='The genres of the movie')
+
+parser = PydanticOutputParser(pydantic_object=Movie)
+chain = template | model | parser
+result = chain.invoke({'genre': 'science fiction'})
+result.title                 # a Movie object: dot notation, real int/float values
+```
+
+- **You choose the keys and their types, and the values are checked.**
+  - `"1982"` (text) is converted to `1982` (int) automatically.
+  - A rating of 15 breaks `le=10`, so you get an error instead of bad data.
+- **Field rules:**
+  - `gt` / `lt` mean greater / less than.
+  - `ge` / `le` mean greater-or-equal / less-or-equal.
+- **Gotcha with small models:** the format instructions contain a full JSON Schema, and Gemma copied the schema back
+  (`{'properties': ...}`) instead of filling it in. The fix was to add an example of a filled-in answer at the end of the prompt.
+- **Literal braces in a PromptTemplate:** write `{{` and `}}`. A single `{...}` is treated as a blank to fill.
+
+| Parser | Who picks the keys | Types checked? |
+|---|---|---|
+| `StrOutputParser` | no keys (plain text) | — |
+| `JsonOutputParser` | the model | No |
+| `StructuredOutputParser` | you | No |
+| `PydanticOutputParser` | you | Yes |
+
+## 8. Chains — `Chains/`
+
+### Simple chain (`simple_chain.py`)
+
+```python
+chain = prompt | model | parser
+chain.invoke({'topic': 'octopuses'})    # → a string
+
+chain.get_graph().print_ascii()         # draws the chain in the terminal (needs grandalf)
+```
+
+- `|` (pipe) joins steps. Each step's output becomes the next step's input:
+  - `prompt` fills `{topic}` and gives a prompt.
+  - `model` reads the prompt and gives an `AIMessage`.
+  - `parser` pulls out the text and gives a string.
+- Without a chain, the same thing takes three calls: `prompt.invoke(...)`, then `model.invoke(...)`, then `parser.invoke(...)`.
+
+### Sequential chain (`sequential_chain.py`)
+
+Steps run one after another; the output of step 1 becomes the input of step 2.
+
+```python
+prompt1 = PromptTemplate(template='Explain {topic} to a beginner in one short paragraph.', ...)
+prompt2 = PromptTemplate(template='Here is an explanation:\n\n{text}\n\nWrite 3 short quiz questions...', ...)
+
+chain = prompt1 | model | parser | prompt2 | model | parser
+chain.invoke({'topic': 'photosynthesis'})   # → the quiz
+```
+
+- **The parser in the middle is required.** It turns step 1's `AIMessage` into a string that can fill `prompt2`.
+- **How the string reaches `{text}`:** `prompt2` has only one blank, so LangChain puts the incoming string into it automatically.
+  With two or more blanks, you'd need to pass a dict.
+
+### Parallel chain (`parallel_chain.py`)
+
+Several branches get the same input and run at the same time; their results are then merged.
+
+```python
+from langchain_core.runnables import RunnableParallel
+
+parallel_chain = RunnableParallel({
+    'pros': prompt_pros | model1 | parser,     # gemma3:1b
+    'cons': prompt_cons | model2 | parser,     # llama3.2
+})
+# parallel_chain.invoke({'topic': ...}) → {'pros': '...', 'cons': '...'}
+
+merge_chain = prompt_verdict | model1 | parser  # prompt uses {pros} and {cons}
+chain = parallel_chain | merge_chain
+```
+
+- **Same input for every branch:** each branch receives the same `{'topic': ...}`.
+- **The output is a dict with one key per branch**, and those keys fill the blanks of the next prompt (`{pros}`, `{cons}`).
+  This is how you pass a prompt with several blanks.
+- **Each branch can use a different model.**
+- **On a laptop, Ollama may still queue the calls.** LangChain sends them at the same time, but a local Ollama often
+  answers one at a time. With hosted APIs (OpenAI etc.) they really do run together.
+
+### Conditional chain (`conditional_chain.py`)
+
+Picks one branch based on the input. Example: route a customer message to a complaint, question or praise reply.
+
+```python
+from langchain_core.runnables import RunnableBranch, RunnableLambda, RunnablePassthrough
+
+branch_chain = RunnableBranch(
+    (lambda x: x['type'].type == 'complaint', complaint_chain),
+    (lambda x: x['type'].type == 'question', question_chain),
+    (lambda x: x['type'].type == 'praise', praise_chain),
+    RunnableLambda(lambda x: "Sorry, we couldn't understand your message."),   # default
+)
+
+chain = RunnablePassthrough.assign(type=classifier_chain) | branch_chain
+```
+
+- **`RunnableBranch`** takes `(condition, chain)` pairs, checked in order; the first True one runs.
+  The last item has no condition: it's the default, used when nothing matched.
+- **`RunnableLambda`** turns a normal Python function into a chain step.
+- **`RunnablePassthrough.assign(key=chain)`** keeps the input and adds a new key:
+  `{'message': ...}` → `{'message': ..., 'type': MessageType(...)}`.
+  It's needed because the reply chains want the original message, not just the type.
+- **The classifier must be reliable, or the wrong branch runs.** What I tried:
+  - gemma3:1b + `PydanticOutputParser` sometimes replied just `question` (not JSON) and crashed.
+  - llama3.2 + `with_structured_output` (tool calling) worked on its own, but sent every message to `complaint` in the full run.
+  - **What worked:** gemma3:1b + `with_structured_output(MessageType, method='json_schema')`, with `temperature=0`.
+- **`method='json_schema'` uses Ollama's JSON mode:** Ollama forces the reply to match the schema, so it's always valid JSON.
+  It works even for models without tool calling, like Gemma.
+- **Describe each category in the classification prompt** (e.g. "complaint: the customer is unhappy about something").
+  It made llama3.2's JSON mode go from 3/6 to 6/6 correct.
+- **Two different local models are slow:** Ollama swaps them in and out of memory, so each switch costs time.
+  Use one model when you can.
 
 ---
 

@@ -15,6 +15,7 @@ langchain-openai
 langchain-google-genai
 langchain-anthropic
 langchain-huggingface
+langchain-ollama
 
 # -------------------------
 # Hugging Face / Transformers
@@ -81,6 +82,7 @@ tiktoken
 # Utilities
 # -------------------------
 tqdm
+grandalf
 orjson
 tenacity
 
