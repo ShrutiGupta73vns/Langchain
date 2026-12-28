@@ -490,6 +490,60 @@ result['result']
 Warning you'll see: `langchain-community is being sunset`. It's harmless for now; LangChain is moving these
 classes into separate packages over time.
 
+### RunnableSequence (`runnableSequence.py`)
+
+```python
+from langchain_core.runnables import RunnableSequence   # NOT langchain.schema.runnable (removed in 1.x)
+
+chain = RunnableSequence(prompt, model, parser)   # same as prompt | model | parser
+```
+
+- Runs steps one after another; each step's output is the next step's input.
+
+### RunnableParallel (`runnableParallel.py`)
+
+```python
+parallel_chain = RunnableParallel({
+    'dish': RunnableSequence(prompt_dish, model, parser),
+    'tip':  RunnableSequence(prompt_tip, model, parser),
+})
+parallel_chain.invoke({'country': 'Japan'})   # → {'dish': '...', 'tip': '...'}
+```
+
+- Every branch gets the **same input**. The output is a dict whose keys are the names you gave.
+- `UnicodeEncodeError: 'charmap'` means the model added an emoji and the Windows terminal couldn't print it.
+  Fix: `sys.stdout.reconfigure(encoding='utf-8')` at the top.
+
+### RunnablePassthrough (`runnablePassthrough.py`)
+
+```python
+parallel_chain = RunnableParallel({
+    'joke': RunnablePassthrough(),                                 # returns its input unchanged
+    'explanation': RunnableSequence(prompt_explain, model, parser),
+})
+final_chain = RunnableSequence(joke_chain, parallel_chain)   # → {'joke': '...', 'explanation': '...'}
+```
+
+- Use it to **keep an earlier output** while other branches transform it.
+- Without it you'd get only the explanation and lose the joke.
+- A prompt with a single variable (`{text}`) accepts a plain string, so the joke string goes straight in.
+
+### RunnableLambda (`runnableLambda.py`)
+
+```python
+def word_count(text):
+    return len(text.split())
+
+parallel_chain = RunnableParallel({
+    'joke': RunnablePassthrough(),
+    'word_count': RunnableLambda(word_count),   # any Python function becomes a chain step
+})
+final_chain = RunnableSequence(joke_chain, parallel_chain)   # → {'joke': '...', 'word_count': 16}
+```
+
+- Use it to add **your own Python logic** (cleaning, counting, formatting) in the middle of a chain.
+- The function gets one input (the previous step's output) and returns one value.
+
 ---
 
 ## Errors I hit and what they meant
