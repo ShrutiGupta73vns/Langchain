@@ -62,6 +62,9 @@ praise_chain = PromptTemplate.from_template(
 
 # each (condition, chain) pair is checked in order; the first True condition wins
 # the last item has no condition: it's the default, used when nothing matched
+#  THE FORMAT HERE IS THAT WE SEND TUPPLES, (CONSITION, CHAIN) TO THE RUNNABLE BRANCH
+
+
 branch_chain = RunnableBranch(
     (lambda x: x['type'].type == 'complaint', complaint_chain),
     (lambda x: x['type'].type == 'question', question_chain),

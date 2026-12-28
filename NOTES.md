@@ -11,6 +11,7 @@ create a model object, then call `.invoke()`. Switching provider = change the im
 | `StructuredOutput/` | Chat model + schema | text → dict or object with fixed keys |
 | `OutputParsers/` | Output parsers | model reply → cleaned / structured data |
 | `Chains/` | Chains | several steps joined with `\|` |
+| `Runnables/` | Runnables | the building blocks that chains are made of |
 
 Run any file from the project root with the venv active:
 `python ChatModels\messages.py`
@@ -416,6 +417,78 @@ chain = RunnablePassthrough.assign(type=classifier_chain) | branch_chain
   It made llama3.2's JSON mode go from 3/6 to 6/6 correct.
 - **Two different local models are slow:** Ollama swaps them in and out of memory, so each switch costs time.
   Use one model when you can.
+
+## 9. Runnables — `Runnables/`
+
+Why runnables exist: first see how much manual work there is without them.
+
+### Manual flow (`manual_flow.py`)
+
+```python
+topic = input('Enter a topic: ')                 # 1. take input
+formatted_prompt = prompt.format(topic=topic)    # 2. fill the prompt
+response = model.invoke(formatted_prompt)        # 3. call the model
+print(response.content)                          # 4. pull out the text
+```
+
+Every step is written out separately, and each result is passed to the next by hand.
+
+### LLMChain (`llm_chain_flow.py`), the old way
+
+```python
+from langchain_classic.chains import LLMChain   # old; now lives in langchain_classic
+
+chain = LLMChain(llm=model, prompt=prompt)
+result = chain.invoke({'topic': topic})          # → {'topic': '...', 'text': '...'}
+result['text']
+```
+
+- One call replaces the manual steps.
+- Today you'd write `prompt | model | parser` instead. Runnables replaced LLMChain.
+
+### Document reader with building blocks, steps called by hand (`manual_pdf_reader.py`)
+
+Reads `solar_system.txt`.
+
+```python
+documents = TextLoader(file_path, encoding='utf-8').load()                  # 1. load → list of Documents
+chunks = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=30) \
+             .split_documents(documents)                                     # 2. split
+vector_store = FAISS.from_documents(chunks, embedding)                       # 3. embed + store
+retriever = vector_store.as_retriever(search_kwargs={'k': 2})                # 4. retriever
+relevant_docs = retriever.invoke(question)                                   # 5. find relevant chunks
+context = '\n\n'.join(doc.page_content for doc in relevant_docs)
+formatted_prompt = prompt.format(context=context, question=question)         # 6. build prompt
+response = model.invoke(formatted_prompt)                                    # 7. ask the model
+```
+
+- **Loader:** reads a file into `Document` objects, each holding `page_content` (the text) and `metadata`.
+  For PDFs, use `PyPDFLoader` instead of `TextLoader`.
+- **Text splitter:** cuts the text into chunks of about `chunk_size` characters.
+  `chunk_overlap` repeats a little text between neighbouring chunks, so a sentence cut in half isn't lost.
+- **FAISS:** a vector store. It embeds the chunks and finds the most similar ones for us,
+  replacing our own `embed_documents` + `cosine_similarity` code.
+- **Retriever:** question in → most relevant chunks out. `k` sets how many chunks it returns.
+- This is the basic idea of **RAG** (Retrieval-Augmented Generation): find the relevant part of a document,
+  then give only that part to the model.
+- **Still manual:** we pass each step's result to the next by hand.
+
+### RetrievalQA (`retrieval_qa.py`), the old ready-made RAG chain
+
+```python
+from langchain_classic.chains import RetrievalQA
+
+qa_chain = RetrievalQA.from_chain_type(llm=model, retriever=retriever)
+result = qa_chain.invoke({'query': question})    # → {'query': '...', 'result': '...'}
+result['result']
+```
+
+- One call does steps 5–7: retrieve the chunks → put them in a prompt with the question → call the model.
+- **The input key must be `'query'`** and the answer is in `result['result']`.
+- Like `LLMChain`, it's the old way. Runnables replaced it.
+
+Warning you'll see: `langchain-community is being sunset`. It's harmless for now; LangChain is moving these
+classes into separate packages over time.
 
 ---
 
