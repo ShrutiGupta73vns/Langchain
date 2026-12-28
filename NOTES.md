@@ -544,6 +544,20 @@ final_chain = RunnableSequence(joke_chain, parallel_chain)   # → {'joke': '...
 - Use it to add **your own Python logic** (cleaning, counting, formatting) in the middle of a chain.
 - The function gets one input (the previous step's output) and returns one value.
 
+### RunnableBranch (`runnableBranch.py`)
+
+```python
+branch_chain = RunnableBranch(
+    (lambda text: len(text.split()) > 50, RunnableSequence(prompt_bullets, model, parser)),  # if
+    RunnablePassthrough(),                                                                     # else
+)
+final_chain = RunnableSequence(explain_chain, branch_chain)
+```
+
+- It works like **if / elif / else**: `(condition, chain)` pairs are checked in order and the first True one runs.
+- The last item has no condition. It's the default, and it's required.
+- Only ONE branch runs (RunnableParallel runs ALL of them).
+
 ---
 
 ## Errors I hit and what they meant
