@@ -1,0 +1,11 @@
+Model Context Protocol (MCP)
+
+The Model Context Protocol, or MCP, is an open standard for connecting AI applications to outside tools and data. Anthropic introduced it in November 2024. Before MCP, every AI app needed its own custom code for each tool it wanted to use. MCP gives them one shared way to connect, much like USB-C gives devices one shared plug.
+
+MCP uses a client-server design. The host is the AI application the user works in, such as a chat app or a code editor. Inside the host, an MCP client keeps a connection to one MCP server. An MCP server is a small program that gives the AI access to something, such as a database, a file system or a web service.
+
+A server can offer three kinds of things. Tools are actions the model can call, such as searching the web or creating a file. Resources are data the app can read, such as documents or database records. Prompts are ready-made templates that help users with common tasks.
+
+Clients and servers talk to each other with JSON-RPC 2.0 messages. A local server usually runs on the same machine and talks over standard input and output (stdio). A remote server runs somewhere else and talks over HTTP.
+
+The main benefit of MCP is reuse. Someone writes a server once, and every app that supports MCP can use it. Because of this, many companies and open-source developers have built MCP servers for popular services.

@@ -12,6 +12,7 @@ create a model object, then call `.invoke()`. Switching provider = change the im
 | `OutputParsers/` | Output parsers | model reply → cleaned / structured data |
 | `Chains/` | Chains | several steps joined with `\|` |
 | `Runnables/` | Runnables | the building blocks that chains are made of |
+| `DocumentLoaders/` | Document loaders | files / PDFs → list of `Document` objects |
 
 Run any file from the project root with the venv active:
 `python ChatModels\messages.py`
@@ -557,6 +558,69 @@ final_chain = RunnableSequence(explain_chain, branch_chain)
 - It works like **if / elif / else**: `(condition, chain)` pairs are checked in order and the first True one runs.
 - The last item has no condition. It's the default, and it's required.
 - Only ONE branch runs (RunnableParallel runs ALL of them).
+
+---
+
+## 10. Document loaders — `DocumentLoaders/`
+
+A loader reads a source (a file, PDF or web page) and returns a **list of `Document` objects**.
+Each has `page_content` (the text) and `metadata` (where it came from).
+
+### TextLoader (`textLoader.py`, `mcp.txt`)
+
+```python
+loader = TextLoader('DocumentLoaders/mcp.txt', encoding='utf-8')
+docs = loader.load()    # → 1 Document for the whole file
+```
+
+- `encoding='utf-8'`: Windows reads files as `cp1252` by default, which fails on characters like `–` and `"`.
+- A relative path like `'mcp.txt'` is looked up from the folder you **run** from, not where the script is.
+  To make it work from anywhere, use `Path(__file__).parent / 'mcp.txt'`.
+
+### PyPDFLoader (`pypdfLoader.py`, `docker_basics.pdf`)
+
+```python
+loader = PyPDFLoader(Path(__file__).parent / 'docker_basics.pdf')
+docs = loader.load()    # → 1 Document PER PAGE (4 pages → 4 Documents)
+docs[0].metadata        # {'source': '...docker_basics.pdf', 'total_pages': 4, 'page': 0, 'page_label': '1', ...}
+```
+
+- `page` starts at 0. `page_label` is the number printed on the page.
+- It works only on PDFs that contain text. Scanned image PDFs need OCR, which is a different loader.
+
+### DirectoryLoader (`directoryLoader.py`, `pdfs/` folder)
+
+```python
+loader = DirectoryLoader(
+    path=Path(__file__).parent / 'pdfs',   # folder
+    glob='*.pdf',                          # which files ('**/*.pdf' also searches subfolders)
+    loader_cls=PyPDFLoader                 # loader used for EACH file
+)
+docs = loader.load()    # 3 PDFs × 2 pages → 6 Documents
+```
+
+- It doesn't read files itself. It finds them, then runs `loader_cls` on each one.
+- `metadata['source']` tells you which file each Document came from.
+
+**`load()` vs `lazy_load()`**
+
+| | `load()` | `lazy_load()` |
+|---|---|---|
+| Returns | a `list`, with everything loaded right away | a `generator`, which loads one Document at a time inside the loop |
+| Memory | all pages in memory together | only the current page |
+| Use when | few or small files | many or big files (for example, 1000 PDFs) |
+
+### WebBaseLoader (`webBaseLoader.py`)
+
+```python
+os.environ['USER_AGENT'] = 'langchain-practice'   # set BEFORE the import, or you get a warning
+loader = WebBaseLoader('https://docs.python.org/3/tutorial/venv.html')   # or a list of URLs
+docs = loader.load()   # → 1 Document per URL; metadata has source, title, description, language
+```
+
+- It downloads the page with `requests` and removes the HTML tags with BeautifulSoup (`bs4`).
+- It keeps **all** the text, including menus and empty lines, so clean it before using it.
+- It works for static pages only. Pages built by JavaScript come back almost empty.
 
 ---
 
