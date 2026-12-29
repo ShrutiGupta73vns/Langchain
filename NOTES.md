@@ -13,6 +13,7 @@ create a model object, then call `.invoke()`. Switching provider = change the im
 | `Chains/` | Chains | several steps joined with `\|` |
 | `Runnables/` | Runnables | the building blocks that chains are made of |
 | `DocumentLoaders/` | Document loaders | files / PDFs → list of `Document` objects |
+| `TextSplitters/` | Text splitters | long text → small chunks |
 
 Run any file from the project root with the venv active:
 `python ChatModels\messages.py`
@@ -621,6 +622,108 @@ docs = loader.load()   # → 1 Document per URL; metadata has source, title, des
 - It downloads the page with `requests` and removes the HTML tags with BeautifulSoup (`bs4`).
 - It keeps **all** the text, including menus and empty lines, so clean it before using it.
 - It works for static pages only. Pages built by JavaScript come back almost empty.
+
+### CSVLoader (`csvLoader.py`, `laptops.csv`)
+
+```python
+loader = CSVLoader(file_path=Path(__file__).parent / 'laptops.csv', encoding='utf-8')
+docs = loader.load()    # → 1 Document per ROW (5 rows → 5 Documents; the header isn't one)
+docs[0].page_content    # 'brand: Lenovo\nmodel: IdeaPad Slim 3\nram_gb: 16\n...'
+docs[0].metadata        # {'source': '...laptops.csv', 'row': 0}
+```
+
+- Each row becomes `column: value` lines, so the model sees what each number means.
+
+### Which loader gives how many Documents
+
+| Loader | One Document per |
+|---|---|
+| TextLoader | file |
+| PyPDFLoader | page |
+| DirectoryLoader | whatever `loader_cls` gives, for every file |
+| WebBaseLoader | URL |
+| CSVLoader | row |
+
+---
+
+## 11. Text splitters — `TextSplitters/`
+
+Why split: models and embeddings have a size limit, and small chunks make search more precise.
+
+### CharacterTextSplitter: length-based (`characterTextSplitter.py`)
+
+```python
+from langchain_text_splitters import CharacterTextSplitter
+
+splitter = CharacterTextSplitter(chunk_size=100, chunk_overlap=0, separator='')
+splitter.split_text(text)          # string      → list of strings
+splitter.split_documents(docs)     # Documents   → list of smaller Documents (metadata like page is kept)
+```
+
+- `chunk_size`: the maximum number of characters per chunk.
+- `chunk_overlap`: characters repeated at the start of the next chunk, so meaning isn't lost at the cut.
+- `separator=''` cuts purely by length. The default `'\n\n'` cuts only at paragraph breaks.
+- Downside: it **cuts words and sentences in half** (`"a laptop an" | "d on a cloud server"`).
+  RecursiveCharacterTextSplitter fixes that.
+- **Why overlap:** so an idea that falls on a cut still appears whole in at least one chunk. A common amount is 10–20% of `chunk_size`.
+
+### RecursiveCharacterTextSplitter: text-structure based (`recursiveCharacterTextSplitter.py`)
+
+```python
+splitter = RecursiveCharacterTextSplitter(chunk_size=100, chunk_overlap=0)
+splitter.split_text(text)
+```
+
+- It tries separators **in order**: `'\n\n'` (paragraph) → `'\n'` (line) → `' '` (word) → `''` (character).
+- It goes to a smaller separator only if a piece is still bigger than `chunk_size`.
+- Result: chunks end at paragraph, line or word boundaries, and words are never cut.
+  On the same text, the length-based splitter produced `"goes one step furth" | "er and releases"`.
+- It's the **default choice** for most RAG apps.
+
+### Document-structure based (`documentStructureSplitter.py`)
+
+```python
+from langchain_text_splitters import RecursiveCharacterTextSplitter, Language
+
+splitter = RecursiveCharacterTextSplitter.from_language(
+    language=Language.PYTHON,     # or Language.MARKDOWN, JS, JAVA, HTML, ...
+    chunk_size=150, chunk_overlap=0,
+)
+```
+
+- It's the same recursive splitter with **separators for that language**.
+  For Python they start with `'\nclass '`, `'\ndef '`, `'\n\tdef '`. For Markdown they're the headings `#`, `##`, ...
+- Chunks end at a class, a function or a heading, so each chunk is one complete piece.
+- See the separators with `RecursiveCharacterTextSplitter.get_separators_for_language(Language.PYTHON)`.
+
+### SemanticChunker: meaning based (`semanticSplitter.py`)
+
+```python
+from langchain_experimental.text_splitter import SemanticChunker   # pip install langchain-experimental
+
+splitter = SemanticChunker(
+    embeddings,                              # HuggingFaceEmbeddings all-MiniLM-L6-v2 (local)
+    buffer_size=0,
+    breakpoint_threshold_type='percentile',  # also: 'standard_deviation', 'interquartile', 'gradient'
+    breakpoint_threshold_amount=80,
+)
+```
+
+- How it works: split into sentences → embed each one → measure the distance between neighbours → **cut where the meaning jumps**.
+- It needs no `chunk_size`. Chunk size depends on the topics.
+- **Needs tuning**: with the defaults, my 3-topic text came out as 2 chunks cut in the wrong places.
+  Lower `breakpoint_threshold_amount` gives more cuts.
+  `buffer_size` (default 1) compares each sentence together with its neighbours, which made the cuts land a sentence late.
+- It's slower (one embedding per sentence) and still `experimental`. Use it when topics change without clear paragraph breaks.
+
+### Which splitter to use
+
+| Splitter | Splits by | Use when |
+|---|---|---|
+| CharacterTextSplitter | character count | rarely; quick tests |
+| RecursiveCharacterTextSplitter | paragraph → line → word | **default for normal text** |
+| `.from_language(...)` | code / Markdown structure | code, Markdown, HTML |
+| SemanticChunker | change in meaning | mixed topics with no clear structure |
 
 ---
 
