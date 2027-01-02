@@ -7,3 +7,6 @@ venv/
 # Python cache files
 __pycache__/
 *.pyc
+
+# generated vector store data
+chroma_db/

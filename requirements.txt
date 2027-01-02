@@ -17,6 +17,7 @@ langchain-google-genai
 langchain-anthropic
 langchain-huggingface
 langchain-ollama
+langchain-chroma
 
 # -------------------------
 # Hugging Face / Transformers

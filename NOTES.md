@@ -14,6 +14,7 @@ create a model object, then call `.invoke()`. Switching provider = change the im
 | `Runnables/` | Runnables | the building blocks that chains are made of |
 | `DocumentLoaders/` | Document loaders | files / PDFs → list of `Document` objects |
 | `TextSplitters/` | Text splitters | long text → small chunks |
+| `VectorStores/` | Vector stores | store chunk embeddings, search by meaning |
 
 Run any file from the project root with the venv active:
 `python ChatModels\messages.py`
@@ -724,6 +725,36 @@ splitter = SemanticChunker(
 | RecursiveCharacterTextSplitter | paragraph → line → word | **default for normal text** |
 | `.from_language(...)` | code / Markdown structure | code, Markdown, HTML |
 | SemanticChunker | change in meaning | mixed topics with no clear structure |
+
+---
+
+## 12. Vector stores — `VectorStores/`
+
+A **vector store** is a database that stores embeddings together with the original text and metadata,
+and lets you **search by meaning**: your question is embedded, and the closest chunks come back.
+
+### Chroma (`chroma_demo.py`)
+
+```python
+from langchain_chroma import Chroma            # pip install langchain-chroma
+
+vector_store = Chroma(
+    collection_name='backend_tools',           # like a table
+    embedding_function=embeddings,             # embeds the texts AND the questions
+    persist_directory='.../chroma_db',         # saved to disk (git-ignored)
+)
+vector_store.add_documents(documents=docs, ids=ids)       # same ids again = overwrite, no duplicates
+vector_store.get(include=['documents', 'metadatas'])      # look inside
+vector_store.similarity_search(question, k=2)             # top 2 by meaning
+vector_store.similarity_search_with_score(question, k=2)  # + DISTANCE (lower = more similar)
+vector_store.similarity_search(q, k=2, filter={'category': 'devops'})   # + metadata filter
+vector_store.update_document(document_id='doc5', document=new_doc)
+vector_store.delete(ids=['doc4'])
+```
+
+- "Where can I keep my files online?" found the S3 doc, even though it never says "keep" or "online". That's search by meaning.
+- Chroma's score is a **distance**, so lower is better. `cosine_similarity` was the opposite: higher was better.
+- Without `persist_directory`, everything is kept in memory only and is gone when the script ends.
 
 ---
 
